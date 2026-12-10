@@ -50,3 +50,31 @@ jobs:
           -scheme WorkoutJournal -configuration Debug -sdk iphonesimulator
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO build
+
+  release:
+    name: Publish Android APK
+    if: github.ref == 'refs/tags/v1.0.0'
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: android-debug-and-previews
+          path: ${{ runner.temp }}/release-input
+      - name: Publish GitHub release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="$RUNNER_TEMP/release-input/androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+          test -s "$apk"
+          asset="$RUNNER_TEMP/workout-journal-${GITHUB_REF_NAME#v}-android-debug.apk"
+          install -m 0644 "$apk" "$asset"
+
+          gh release create "$GITHUB_REF_NAME" "$asset#Android APK (debug)" \
+            --verify-tag \
+            --title "Журнал тренировок ${GITHUB_REF_NAME#v}" \
+            --notes "Планируйте тренировки по дням, записывайте результаты подходов и отслеживайте прогресс по упражнениям. Для установки на Android скачайте APK из вложений."
