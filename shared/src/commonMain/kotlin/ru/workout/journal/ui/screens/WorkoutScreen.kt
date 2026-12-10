@@ -16,6 +16,7 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
 import ru.workout.journal.domain.*
@@ -76,7 +77,7 @@ fun WorkoutScreen(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("Скопировать на другую дату") },
+                        text = { Text("Скопировать план на другую дату") },
                         onClick = { menu = false; copyPicker = true },
                     )
                     DropdownMenuItem(
@@ -90,6 +91,7 @@ fun WorkoutScreen(
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -99,15 +101,9 @@ fun WorkoutScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     JournalTitle(workout.title)
-                    if (done < total) {
-                        Text(
-                            "Нажми ✓, чтобы записать подход по плану.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
+            item { WorkoutSummary(done, total, workout.completed) }
             workout.exercises.forEach { exercise ->
                 item(key = "heading:${exercise.id}") {
                     val previous = remember(journal, exercise.name, exercise.kind, workout.date) {
@@ -129,20 +125,10 @@ fun WorkoutScreen(
 
         JournalFooter {
             if (workout.completed) {
-                Text(
-                    "Тренировка завершена · $done из $total подх.",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
                 OutlinedButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("К расписанию")
+                    Text("Вернуться к расписанию")
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Сохранено подходов", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("$done из $total", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
                 Button(
                     onClick = { if (done == total) onFinish() else confirm = WorkoutAction.FINISH },
                     enabled = !busy,
@@ -187,7 +173,7 @@ fun WorkoutScreen(
     }
 
     if (copyPicker) {
-        JournalDatePicker("Скопировать план на дату", workout.date.plusDays(7), "Скопировать",
+        JournalDatePicker("Дата для копии плана", workout.date.plusDays(7), "Скопировать план",
             onDismiss = { copyPicker = false },
         ) { target ->
             copyPicker = false
@@ -211,8 +197,40 @@ fun WorkoutScreen(
 }
 
 @Composable
+private fun WorkoutSummary(done: Int, total: Int, completed: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val message = when {
+        completed && done > 0 -> "Тренировка завершена. Отличная работа!"
+        completed -> "Тренировка завершена. Результаты можно добавить позже."
+        done == 0 -> "Начни с первого подхода. Приложение сохранит каждый результат."
+        done == total -> "Все подходы записаны. Можно завершить тренировку!"
+        else -> "Хорошая работа! Сохраняй подходы в своём темпе."
+    }
+
+    JournalTile(color = colors.primaryContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+            ) {
+                Text("Подходы с результатом", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text("$done из $total", style = MaterialTheme.typography.titleMedium)
+            }
+            LinearProgressIndicator(
+                progress = { if (total == 0) 0f else done.toFloat() / total },
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.primary,
+                trackColor = colors.onPrimaryContainer.copy(alpha = 0.15f),
+            )
+            Text(message, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
 private fun ExerciseHeader(exercise: Exercise, previous: Pair<LocalDate, List<Measurement>>?) {
-    Column(Modifier.padding(top = 22.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -222,7 +240,7 @@ private fun ExerciseHeader(exercise: Exercise, previous: Pair<LocalDate, List<Me
             Text(exercise.kind.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
         previous?.let { (date, values) ->
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.small) {
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text("В прошлый раз · ${dayMonthLabel(date)}", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary)
@@ -232,10 +250,10 @@ private fun ExerciseHeader(exercise: Exercise, previous: Pair<LocalDate, List<Me
                 }
             }
         }
-        HorizontalDivider()
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActualSetRow(
     kind: ExerciseKind,
@@ -248,33 +266,53 @@ private fun ActualSetRow(
 ) {
     val actual = set.actual
     val colors = MaterialTheme.colorScheme
-    val actualText = actual?.let { measurementLabel(kind, it) }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Подход $index", style = MaterialTheme.typography.labelLarge)
-            Text("План · ${measurementLabel(kind, set.planned)}", style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant)
-        }
-        OutlinedButton(
-            onClick = onEdit,
-            enabled = !busy,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                onClick(label = "Ввести результат · $exerciseName, подход $index", action = null)
-            },
-            shape = MaterialTheme.shapes.small,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        ) { Text(actualText ?: "Ввести факт", style = MaterialTheme.typography.labelLarge) }
-        if (actual == null) {
-            FilledTonalIconButton(onClick = onUsePlan, enabled = !busy, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Check, "По плану · $exerciseName, подход $index")
+    val editLabel = if (actual == null) "Ввести результат" else "Изменить результат"
+    JournalTile {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Подход $index", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "План · ${measurementLabel(kind, set.planned)}",
+                    Modifier.weight(1.7f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                )
             }
-        } else {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Check, "Результат сохранён", tint = colors.primary)
+            if (actual != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = colors.tertiary)
+                    Text("Результат · ${measurementLabel(kind, actual)}", style = MaterialTheme.typography.bodyMedium,
+                        color = colors.tertiary)
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (actual == null) {
+                    FilledTonalButton(
+                        onClick = onUsePlan,
+                        enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp).semantics {
+                            onClick(label = "Записать по плану · $exerciseName, подход $index", action = null)
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Icon(Icons.Default.Check, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Записать по плану")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onEdit,
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics {
+                        onClick(label = "$editLabel · $exerciseName, подход $index", action = null)
+                    },
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) { Text(editLabel) }
             }
         }
     }

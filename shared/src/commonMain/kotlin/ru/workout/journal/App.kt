@@ -87,7 +87,7 @@ fun App(storage: JournalStorage) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("Не удалось открыть журнал", style = MaterialTheme.typography.titleLarge)
-                        Button(onClick = model::load) { Text("Повторить") }
+                        Button(onClick = model::load) { Text("Повторить попытку") }
                     }
                     LoadStatus.READY -> NavHost(
                         nav,
@@ -102,7 +102,7 @@ fun App(storage: JournalStorage) {
                                 onOpen = { nav.navigate("workout/${it.date}/${it.id}") },
                             )
                         }
-                        composable(ProgressRoute) { ProgressScreen(journal, onSchedule = ::openSchedule) }
+                        composable(ProgressRoute) { ProgressScreen(journal, today, onSchedule = ::openSchedule) }
                         composable("workout/{date}/{id}") { backStack ->
                             val arguments = requireNotNull(backStack.arguments)
                             val date = LocalDate.parse(arguments.read { getString("date") })
@@ -170,9 +170,9 @@ fun App(storage: JournalStorage) {
 private fun JournalNavigation(showProgress: Boolean, onSchedule: () -> Unit, onProgress: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = colors.onSecondaryContainer,
+        selectedIconColor = colors.onPrimaryContainer,
         selectedTextColor = colors.primary,
-        indicatorColor = colors.secondaryContainer,
+        indicatorColor = colors.primaryContainer,
         unselectedIconColor = colors.onSurfaceVariant,
         unselectedTextColor = colors.onSurfaceVariant,
     )
