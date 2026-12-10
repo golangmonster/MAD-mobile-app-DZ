@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+.tools/
+.superpowers/
+**/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+iosApp/Pods/
+iosApp/DerivedData/
+**/xcuserdata/
+*.xcuserstate

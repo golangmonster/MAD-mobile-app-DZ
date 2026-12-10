@@ -1,0 +1,41 @@
+CREATE TABLE workout (
+    id TEXT NOT NULL PRIMARY KEY,
+    date TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+
+CREATE TABLE recurring_series (
+    version_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+
+CREATE TABLE excluded_occurrence (
+    id TEXT NOT NULL PRIMARY KEY
+);
+
+selectWorkouts:
+SELECT payload FROM workout ORDER BY date, id;
+
+selectSeries:
+SELECT payload FROM recurring_series ORDER BY version_id;
+
+selectExclusions:
+SELECT id FROM excluded_occurrence;
+
+insertWorkout:
+INSERT INTO workout(id, date, payload) VALUES (?, ?, ?);
+
+insertSeries:
+INSERT INTO recurring_series(version_id, payload) VALUES (?, ?);
+
+insertExclusion:
+INSERT INTO excluded_occurrence(id) VALUES (?);
+
+clearWorkouts:
+DELETE FROM workout;
+
+clearSeries:
+DELETE FROM recurring_series;
+
+clearExclusions:
+DELETE FROM excluded_occurrence;
