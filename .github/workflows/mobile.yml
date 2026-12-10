@@ -1,80 +1,35 @@
-name: Mobile checks
+name: Attach v1.1.0 Android APK
 
-on: push
+on:
+  push:
+    branches: [release-upload-v1.1.0]
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
 
 jobs:
-  android:
-    name: Android and shared tests
+  attach-apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      LIBGL_ALWAYS_SOFTWARE: "1"
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - name: Test, build and lint
-        run: xvfb-run -a ./gradlew :core:jvmTest :shared:jvmTest :androidApp:assembleDebug :androidApp:lintDebug
-      - name: Save mobile previews and debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-debug-and-previews
-          path: |
-            androidApp/build/outputs/apk/debug/*.apk
-            shared/build/screenshots/*.png
-
-  ios:
-    name: iOS Simulator build
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - name: Build for iOS Simulator
-        run: >-
-          xcodebuild -project iosApp/WorkoutJournal.xcodeproj
-          -scheme WorkoutJournal -configuration Debug -sdk iphonesimulator
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO build
-
-  release:
-    name: Publish Android APK
-    if: github.ref == 'refs/tags/v1.0.0'
-    needs: android
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
+    timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v5
         with:
           name: android-debug-and-previews
           path: ${{ runner.temp }}/release-input
-      - name: Publish GitHub release
+          run-id: 48638450704
+          github-token: ${{ github.token }}
+      - name: Verify and attach the prebuilt APK
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          tag="v1.1.0"
+          commit="1d1a9e7207fddc3f0c322072e94daaa32e04ca5c"
+          checksum="6abf53512516e33c7231818d4221c18ab8ff2db7932c552648fbf8d2afb9aecf"
           apk="$RUNNER_TEMP/release-input/androidApp/build/outputs/apk/debug/androidApp-debug.apk"
-          test -s "$apk"
-          asset="$RUNNER_TEMP/workout-journal-${GITHUB_REF_NAME#v}-android-debug.apk"
+          asset="$RUNNER_TEMP/workout-journal-1.1.0-android-debug.apk"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha')" = "$commit"
+          printf '%s  %s\n' "$checksum" "$apk" | sha256sum --check
           install -m 0644 "$apk" "$asset"
-
-          gh release create "$GITHUB_REF_NAME" "$asset#Android APK (debug)" \
-            --verify-tag \
-            --title "Журнал тренировок ${GITHUB_REF_NAME#v}" \
-            --notes "Планируйте тренировки по дням, записывайте результаты подходов и отслеживайте прогресс по упражнениям. Для установки на Android скачайте APK из вложений."
+          gh release upload "$tag" "$asset#Android APK (debug)"
