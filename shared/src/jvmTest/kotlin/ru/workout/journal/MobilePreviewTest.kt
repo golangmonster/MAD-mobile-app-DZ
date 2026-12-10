@@ -27,16 +27,16 @@ class MobilePreviewTest {
     ))
 
     @Test fun scheduleWithAllThreeExerciseKinds() = runDesktopComposeUiTest(width = 390, height = 844) {
-        setContent { JournalTheme { Surface { ScheduleScreen(Journal(workouts = listOf(workout)), date, {}, {}, {}) } } }
+        setContent { JournalTheme(darkTheme = true) { Surface { ScheduleScreen(Journal(workouts = listOf(workout)), date, date, {}, {}, {}) } } }
         onNodeWithText("Грудь + кардио").assertExists()
         onNodeWithText("Бег").assertExists()
         savePreview("schedule")
     }
 
     @Test fun actualEntryWithSavedAndPendingSets() = runDesktopComposeUiTest(width = 390, height = 844) {
-        setContent { JournalTheme { Surface { WorkoutScreen(Journal(workouts = listOf(workout)), workout, false, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}) } } }
-        onNodeWithText("Сохранён ✓").assertExists()
-        onAllNodesWithText("Не выполнен").onFirst().assertExists()
+        setContent { JournalTheme(darkTheme = true) { Surface { WorkoutScreen(Journal(workouts = listOf(workout)), workout, false, {}, {}, {}, { _, _, _, _ -> }, {}, {}, {}, {}) } } }
+        onNodeWithContentDescription("Результат сохранён").assertExists()
+        onAllNodesWithText("Ввести факт").onFirst().assertExists()
         savePreview("workout")
     }
 
@@ -45,9 +45,11 @@ class MobilePreviewTest {
             workout.copy(id = "history$index", date = date.plusDays((index - 2) * 7), completed = true,
                 exercises = listOf(workout.exercises.first().copy(sets = listOf(SetEntry(planned = Measurement(kg, 10), actual = Measurement(kg, 10))))))
         }
-        setContent { JournalTheme { Surface { ProgressScreen(Journal(workouts = history)) } } }
+        setContent { JournalTheme(darkTheme = true) { Surface { ProgressScreen(Journal(workouts = history)) } } }
         onAllNodesWithText("40 кг").onFirst().assertExists()
         savePreview("progress")
+        onNodeWithContentDescription("26 ноября 2026, 35 кг").performClick().assertIsSelected()
+        onAllNodesWithText("35 кг").onFirst().assertExists()
     }
 }
 

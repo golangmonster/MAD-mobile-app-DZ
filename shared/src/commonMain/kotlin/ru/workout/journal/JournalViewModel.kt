@@ -39,20 +39,29 @@ class JournalViewModel(private val repository: JournalRepository) : ViewModel() 
         }
     }
 
-    fun change(transform: (Journal) -> Journal, onSuccess: () -> Unit = {}) {
+    fun change(
+        transform: (Journal) -> Journal,
+        onFailure: ((String) -> Unit)? = null,
+        onSuccess: () -> Unit = {},
+    ) {
         if (busyMutable.value || loadMutable.value != LoadStatus.READY) return
         busyMutable.value = true
         viewModelScope.launch {
-            try {
+            val failure = try {
                 repository.mutate(transform)
-                onSuccess()
+                null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
-                errorMutable.value = e.message ?: "Проверь введённые данные."
+                e.message ?: "Проверь введённые данные."
             } catch (e: Exception) {
-                errorMutable.value = "Не удалось сохранить данные. Изменения не записаны. Попробуй ещё раз."
-            } finally { busyMutable.value = false }
+                "Не удалось сохранить данные. Изменения не записаны. Попробуй ещё раз."
+            } finally {
+                busyMutable.value = false
+            }
+            if (failure == null) onSuccess()
+            else if (onFailure != null) onFailure(failure)
+            else errorMutable.value = failure
         }
     }
 

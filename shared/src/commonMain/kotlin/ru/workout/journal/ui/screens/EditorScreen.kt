@@ -2,6 +2,7 @@ package ru.workout.journal.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,10 +17,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.workout.journal.domain.*
+import ru.workout.journal.ui.components.JournalFooter
+import ru.workout.journal.ui.components.JournalTitle
+import ru.workout.journal.ui.components.dateLabel
+import ru.workout.journal.ui.components.inputNumber
+import ru.workout.journal.ui.components.number
+import ru.workout.journal.ui.components.weeklyLabel
 import kotlin.math.roundToInt
 
 private data class PlannedSetDraft(
@@ -39,16 +52,14 @@ private data class ExerciseDraft(
     val hasActual: Boolean get() = sets.any { it.entry.actual != null }
 }
 
-private fun Double.draftNumber(): String = if (this % 1.0 == 0.0) toLong().toString() else toString()
-
 private fun SetEntry.toDraft(kind: ExerciseKind) = PlannedSetDraft(
     entry = this,
-    weight = planned.weightKg?.draftNumber().orEmpty(),
+    weight = planned.weightKg?.let(::inputNumber).orEmpty(),
     reps = planned.reps?.toString().orEmpty(),
     duration = planned.seconds?.let {
-        if (kind == ExerciseKind.CARDIO) (it / 60.0).draftNumber() else it.toString()
+        if (kind == ExerciseKind.CARDIO) number(it / 60.0) else it.toString()
     }.orEmpty(),
-    distance = planned.distanceKm?.draftNumber().orEmpty(),
+    distance = planned.distanceKm?.let(::inputNumber).orEmpty(),
 )
 
 private fun Exercise.toDraft() = ExerciseDraft(id, name, kind, sets.map { it.toDraft(kind) })
@@ -69,9 +80,10 @@ private fun draftSaver(original: List<ExerciseDraft>) = listSaver<List<ExerciseD
             val id = values.next()
             val name = values.next()
             val kind = ExerciseKind.valueOf(values.next())
+            val savedSets = original.firstOrNull { it.id == id }?.sets.orEmpty()
             val sets = List(values.next().toInt()) {
                 val setId = values.next()
-                val entry = original.flatMap { it.sets }.firstOrNull { it.entry.id == setId }?.entry
+                val entry = savedSets.firstOrNull { it.entry.id == setId }?.entry
                     ?: SetEntry(id = setId, planned = defaultPlanned(kind))
                 PlannedSetDraft(entry, values.next(), values.next(), values.next(), values.next())
             }
@@ -93,12 +105,12 @@ private fun ExerciseDraft.toExercise(): Exercise {
         val measured = when (kind) {
             ExerciseKind.STRENGTH -> Measurement(
                 weightKg = parseDecimal(draft.weight),
-                reps = draft.reps.toIntOrNull(),
+                reps = draft.reps.trim().toIntOrNull(),
             )
-            ExerciseKind.TIMED -> Measurement(seconds = draft.duration.toIntOrNull())
+            ExerciseKind.TIMED -> Measurement(seconds = draft.duration.trim().toIntOrNull())
             ExerciseKind.CARDIO -> {
                 val minutes = parseDecimal(draft.duration)
-                require(minutes != null && minutes > 0 && minutes <= Int.MAX_VALUE / 60.0) {
+                require(minutes != null && minutes > 0 && minutes <= 10_080) {
                     "«$name», подход ${index + 1}: введи длительность в минутах."
                 }
                 require(draft.distance.isBlank() || parseDecimal(draft.distance) != null) {
@@ -132,6 +144,7 @@ fun EditorScreen(
     var weekly by rememberSaveable(initial.id, initial.date, editSchedule) { mutableStateOf(initialWeekly) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmBack by remember { mutableStateOf(false) }
+    var focusExerciseId by remember { mutableStateOf<String?>(null) }
     val dirty = title != initial.title || drafts != originalDrafts || weekly != initialWeekly
     BackHandler(enabled = dirty || busy) { if (!busy) confirmBack = true }
 
@@ -140,146 +153,177 @@ fun EditorScreen(
         error = null
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (dirty) confirmBack = true else onBack() }, enabled = !busy) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
             }
-            Text(
-                if (editSchedule) "Изменить расписание" else if (initial.title.isEmpty()) "Новая тренировка" else "Изменить план",
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Text(dateLabel(initial.date), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(initial.date.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (editSchedule) {
-            Text(
-                "План изменится с выбранной даты. Прошлые тренировки и уже введённые результаты сохранятся.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it; error = null },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Название тренировки") },
-            singleLine = true,
-            enabled = !busy,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-        )
-        if (initial.seriesId == null) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Повторять каждую неделю", style = MaterialTheme.typography.bodyLarge)
-                    Text("В этот день недели", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = weekly, onCheckedChange = { weekly = it }, enabled = !busy)
+        Column(
+            Modifier.weight(1f).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            JournalTitle(when {
+                editSchedule -> "Изменить расписание"
+                initial.title.isEmpty() -> "Новая тренировка"
+                else -> "Изменить план"
+            })
+            if (editSchedule) {
+                Text(
+                    "План изменится с выбранной даты. Прошлые тренировки и уже введённые результаты сохранятся.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
-        }
-        drafts.forEachIndexed { exerciseIndex, exercise ->
-            key(exercise.id) {
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Упражнение ${exerciseIndex + 1}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            IconButton(
-                                onClick = { drafts = drafts.filterIndexed { i, _ -> i != exerciseIndex } },
-                                enabled = !busy && !exercise.hasActual,
-                            ) { Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить упражнение ${exerciseIndex + 1}") }
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it; error = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Название тренировки") },
+                singleLine = true,
+                enabled = !busy,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            )
+            if (initial.seriesId == null) {
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                            .toggleable(value = weekly, enabled = !busy, role = Role.Switch, onValueChange = { weekly = it })
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Повторять план", style = MaterialTheme.typography.titleMedium)
+                            Text(weeklyLabel(initial.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        OutlinedTextField(
-                            value = exercise.name,
-                            onValueChange = { name -> updateExercise(exerciseIndex) { it.copy(name = name) } },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("Название упражнения") },
-                            enabled = !busy, singleLine = true,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ExerciseKind.entries.forEach { kind ->
-                                FilterChip(
-                                    selected = exercise.kind == kind,
-                                    onClick = {
-                                        updateExercise(exerciseIndex) { old ->
-                                            if (old.kind == kind) old else old.copy(kind = kind, sets = old.sets.map { set ->
-                                                set.entry.copy(planned = defaultPlanned(kind)).toDraft(kind)
-                                            })
-                                        }
-                                    },
-                                    label = { Text(kind.label) },
-                                    enabled = !busy && !exercise.hasActual,
-                                )
-                            }
-                        }
-                        if (exercise.hasActual) Text(
-                            "Есть результаты: тип и выполненные подходы защищены от удаления.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        exercise.sets.forEachIndexed { setIndex, set ->
-                            key(set.entry.id) {
-                                Text("Подход ${setIndex + 1}", style = MaterialTheme.typography.labelLarge)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    fun changeSet(change: (PlannedSetDraft) -> PlannedSetDraft) {
-                                        updateExercise(exerciseIndex) { old ->
-                                            old.copy(sets = old.sets.mapIndexed { i, item -> if (i == setIndex) change(item) else item })
-                                        }
-                                    }
-                                    when (exercise.kind) {
-                                        ExerciseKind.STRENGTH -> {
-                                            PlanNumberField(set.weight, { value -> changeSet { it.copy(weight = value) } }, "Вес, кг", !busy, Modifier.weight(1f))
-                                            PlanNumberField(set.reps, { value -> changeSet { it.copy(reps = value) } }, "Повт.", !busy, Modifier.weight(1f), integer = true)
-                                        }
-                                        ExerciseKind.TIMED -> PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Секунды", !busy, Modifier.weight(1f), integer = true)
-                                        ExerciseKind.CARDIO -> {
-                                            PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Минуты", !busy, Modifier.weight(1f))
-                                            PlanNumberField(set.distance, { value -> changeSet { it.copy(distance = value) } }, "Км (необяз.)", !busy, Modifier.weight(1f))
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { updateExercise(exerciseIndex) { it.copy(sets = it.sets.filterIndexed { i, _ -> i != setIndex }) } },
-                                        enabled = !busy && set.entry.actual == null && exercise.sets.size > 1,
-                                        modifier = Modifier.size(40.dp),
-                                    ) { Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить подход ${setIndex + 1}") }
-                                }
-                            }
-                        }
-                        TextButton(
-                            onClick = {
-                                updateExercise(exerciseIndex) { old ->
-                                    val last = old.sets.lastOrNull()
-                                    val next = last?.copy(entry = SetEntry(planned = last.entry.planned))
-                                        ?: SetEntry(planned = defaultPlanned(old.kind)).toDraft(old.kind)
-                                    old.copy(sets = old.sets + next)
-                                }
-                            }, enabled = !busy,
-                        ) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Добавить подход") }
+                        Switch(checked = weekly, onCheckedChange = null, enabled = !busy)
                     }
                 }
             }
-        }
-        OutlinedButton(
-            onClick = {
-                drafts = drafts + Exercise(name = "", kind = ExerciseKind.STRENGTH,
-                    sets = listOf(SetEntry(planned = defaultPlanned(ExerciseKind.STRENGTH)))).toDraft()
-                error = null
-            }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-        ) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Добавить упражнение") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-        Button(
-            onClick = {
-                try {
-                    require(title.isNotBlank()) { "Укажи название тренировки." }
-                    require(drafts.isNotEmpty()) { "Добавь хотя бы одно упражнение." }
-                    val exercises = drafts.map { it.toExercise() }
-                    error = null
-                    onSave(initial.copy(title = title, exercises = exercises), weekly)
-                } catch (validation: IllegalArgumentException) {
-                    error = validation.message ?: "Проверь данные плана."
+            drafts.forEachIndexed { exerciseIndex, exercise ->
+                key(exercise.id) {
+                    val nameFocus = remember { FocusRequester() }
+                    LaunchedEffect(focusExerciseId) {
+                        if (focusExerciseId == exercise.id) {
+                            nameFocus.requestFocus()
+                            focusExerciseId = null
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Упражнение ${exerciseIndex + 1}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                IconButton(
+                                    onClick = { drafts = drafts.filterIndexed { i, _ -> i != exerciseIndex } },
+                                    enabled = !busy && !exercise.hasActual,
+                                ) { Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить упражнение ${exerciseIndex + 1}") }
+                            }
+                            OutlinedTextField(
+                                value = exercise.name,
+                                onValueChange = { name -> updateExercise(exerciseIndex) { it.copy(name = name) } },
+                                modifier = Modifier.fillMaxWidth().focusRequester(nameFocus), label = { Text("Название упражнения") },
+                                enabled = !busy, singleLine = true,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ExerciseKind.entries.forEach { kind ->
+                                    FilterChip(
+                                        selected = exercise.kind == kind,
+                                        onClick = {
+                                            updateExercise(exerciseIndex) { old ->
+                                                if (old.kind == kind) old else old.copy(kind = kind, sets = old.sets.map { set ->
+                                                    set.entry.copy(planned = defaultPlanned(kind)).toDraft(kind)
+                                                })
+                                            }
+                                        },
+                                        label = { Text(kind.label) },
+                                        enabled = !busy && !exercise.hasActual,
+                                    )
+                                }
+                            }
+                            if (exercise.hasActual) Text(
+                                "Есть результаты: тип и выполненные подходы защищены от удаления.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            exercise.sets.forEachIndexed { setIndex, set ->
+                                key(set.entry.id) {
+                                    Text("Подход ${setIndex + 1}", style = MaterialTheme.typography.labelLarge)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        fun changeSet(change: (PlannedSetDraft) -> PlannedSetDraft) {
+                                            updateExercise(exerciseIndex) { old ->
+                                                old.copy(sets = old.sets.mapIndexed { i, item -> if (i == setIndex) change(item) else item })
+                                            }
+                                        }
+                                        when (exercise.kind) {
+                                            ExerciseKind.STRENGTH -> {
+                                                PlanNumberField(set.weight, { value -> changeSet { it.copy(weight = value) } }, "Вес, кг", !busy, Modifier.weight(1f))
+                                                PlanNumberField(set.reps, { value -> changeSet { it.copy(reps = value) } }, "Повт.", !busy, Modifier.weight(1f), integer = true)
+                                            }
+                                            ExerciseKind.TIMED -> PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Секунды", !busy, Modifier.weight(1f), integer = true)
+                                            ExerciseKind.CARDIO -> {
+                                                PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Минуты", !busy, Modifier.weight(1f))
+                                                PlanNumberField(set.distance, { value -> changeSet { it.copy(distance = value) } }, "Км (необяз.)", !busy, Modifier.weight(1f))
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { updateExercise(exerciseIndex) { it.copy(sets = it.sets.filterIndexed { i, _ -> i != setIndex }) } },
+                                            enabled = !busy && set.entry.actual == null && exercise.sets.size > 1,
+                                        ) { Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить подход ${setIndex + 1}") }
+                                    }
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    updateExercise(exerciseIndex) { old ->
+                                        val last = old.sets.lastOrNull()
+                                        val next = last?.copy(entry = SetEntry(planned = last.entry.planned))
+                                            ?: SetEntry(planned = defaultPlanned(old.kind)).toDraft(old.kind)
+                                        old.copy(sets = old.sets + next)
+                                    }
+                                }, enabled = !busy,
+                            ) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Добавить подход") }
+                        }
+                    }
                 }
-            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy,
-        ) { Text(if (busy) "Сохраняем…" else "Сохранить план") }
-        Spacer(Modifier.height(20.dp))
+            }
+            OutlinedButton(
+                onClick = {
+                    val exercise = Exercise(
+                        name = "",
+                        kind = ExerciseKind.STRENGTH,
+                        sets = listOf(SetEntry(planned = defaultPlanned(ExerciseKind.STRENGTH))),
+                    ).toDraft()
+                    drafts = drafts + exercise
+                    focusExerciseId = exercise.id
+                    error = null
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+            ) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Добавить упражнение") }
+        }
+        JournalFooter {
+            error?.let {
+                Text(
+                    it,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Button(
+                onClick = {
+                    try {
+                        require(title.isNotBlank()) { "Укажи название тренировки." }
+                        require(drafts.isNotEmpty()) { "Добавь хотя бы одно упражнение." }
+                        val exercises = drafts.map { it.toExercise() }
+                        error = null
+                        onSave(initial.copy(title = title, exercises = exercises), weekly)
+                    } catch (validation: IllegalArgumentException) {
+                        error = validation.message ?: "Проверь данные плана."
+                    }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy,
+            ) { Text(if (busy) "Сохраняем…" else "Сохранить план") }
+        }
     }
     if (confirmBack) AlertDialog(
         onDismissRequest = { confirmBack = false },
