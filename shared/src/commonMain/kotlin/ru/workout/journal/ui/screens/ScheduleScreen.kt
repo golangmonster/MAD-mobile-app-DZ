@@ -62,10 +62,7 @@ fun ScheduleScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { JournalTitle("Твои тренировки") }
-        item {
-            val weekWorkouts = week.flatMap { it.second }
-            WeekSummary(weekWorkouts.count { it.completed }, weekWorkouts.size)
-        }
+        item { WeekSummary(week.flatMap { it.second }) }
         item {
             JournalTile {
                 Column(Modifier.padding(vertical = 6.dp)) {
@@ -133,13 +130,18 @@ fun ScheduleScreen(
 }
 
 @Composable
-private fun WeekSummary(finished: Int, total: Int) {
+private fun WeekSummary(workouts: List<Workout>) {
     val colors = MaterialTheme.colorScheme
+    val total = workouts.size
+    val finished = workouts.count { it.completed }
+    val hasRecordedSets = workouts.any { workout ->
+        workout.exercises.any { exercise -> exercise.sets.any { it.actual != null } }
+    }
     val message = when {
         total == 0 -> "Выбери удобный день для первой тренировки."
         finished == total -> "Все тренировки недели завершены. Так держать!"
-        finished == 0 -> "Когда будет удобно, начни с одного подхода."
-        else -> "Хороший старт. Продолжай в своём темпе."
+        finished > 0 || hasRecordedSets -> "Хороший старт. Продолжай в своём темпе."
+        else -> "Когда будет удобно, начни с одного подхода."
     }
 
     JournalTile(color = colors.primaryContainer) {

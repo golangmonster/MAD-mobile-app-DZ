@@ -2,6 +2,7 @@
 
 package ru.workout.journal
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.*
@@ -27,14 +28,27 @@ class MobilePreviewTest {
     ))
 
     @Test fun scheduleWithAllThreeExerciseKinds() = runDesktopComposeUiTest(width = 390, height = 844) {
-        setContent { JournalTheme(darkTheme = false) { Surface { ScheduleScreen(Journal(workouts = listOf(workout)), date, date, {}, {}, {}) } } }
+        setContent {
+            JournalTheme(darkTheme = false) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    ScheduleScreen(Journal(workouts = listOf(workout)), date, date, {}, {}, {})
+                }
+            }
+        }
         onNodeWithText("Грудь + кардио").assertExists()
         onNodeWithText("Бег").assertExists()
+        onNodeWithText("Хороший старт. Продолжай в своём темпе.").assertExists()
         savePreview("schedule")
     }
 
     @Test fun actualEntryWithSavedAndPendingSets() = runDesktopComposeUiTest(width = 390, height = 844) {
-        setContent { JournalTheme(darkTheme = true) { Surface { WorkoutScreen(Journal(workouts = listOf(workout)), workout, false, {}, {}, {}, { _, _, _, _ -> }, {}, {}, {}, {}) } } }
+        setContent {
+            JournalTheme(darkTheme = true) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    WorkoutScreen(Journal(workouts = listOf(workout)), workout, false, {}, {}, {}, { _, _, _, _ -> }, {}, {}, {}, {})
+                }
+            }
+        }
         onNodeWithText("Результат · 40 кг × 10").assertExists()
         onAllNodesWithText("Ввести результат").onFirst().assertExists()
         savePreview("workout")
@@ -45,7 +59,13 @@ class MobilePreviewTest {
             workout.copy(id = "history$index", date = date.plusDays((index - 2) * 7), completed = true,
                 exercises = listOf(workout.exercises.first().copy(sets = listOf(SetEntry(planned = Measurement(kg, 10), actual = Measurement(kg, 10))))))
         }
-        setContent { JournalTheme(darkTheme = false) { Surface { ProgressScreen(Journal(workouts = history), date) } } }
+        setContent {
+            JournalTheme(darkTheme = false) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    ProgressScreen(Journal(workouts = history), date)
+                }
+            }
+        }
         onAllNodesWithText("40 кг").onFirst().assertExists()
         savePreview("progress")
         onNodeWithContentDescription("26 ноября 2026, 35 кг").performClick().assertIsSelected()

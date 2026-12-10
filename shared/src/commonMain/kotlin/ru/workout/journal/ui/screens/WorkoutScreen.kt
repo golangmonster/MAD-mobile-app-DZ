@@ -298,11 +298,11 @@ private fun ActualSetRow(
                         modifier = Modifier.heightIn(min = 48.dp).semantics {
                             onClick(label = "Записать по плану · $exerciseName, подход $index", action = null)
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                     ) {
                         Icon(Icons.Default.Check, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Записать по плану")
+                        Text("Записать по плану", style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 OutlinedButton(
@@ -311,8 +311,8 @@ private fun ActualSetRow(
                     modifier = Modifier.heightIn(min = 48.dp).semantics {
                         onClick(label = "$editLabel · $exerciseName, подход $index", action = null)
                     },
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                ) { Text(editLabel) }
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) { Text(editLabel, style = MaterialTheme.typography.labelMedium) }
             }
         }
     }
