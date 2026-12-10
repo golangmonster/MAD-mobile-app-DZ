@@ -21,8 +21,6 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Test, build and lint
         run: xvfb-run -a ./gradlew :core:jvmTest :shared:jvmTest :androidApp:assembleDebug :androidApp:lintDebug
       - name: Save mobile previews and debug APK
