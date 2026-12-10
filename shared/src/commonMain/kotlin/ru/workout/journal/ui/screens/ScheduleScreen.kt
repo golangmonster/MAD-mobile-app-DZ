@@ -15,18 +15,24 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
+import ru.workout.journal.domain.ExerciseKind
 import ru.workout.journal.domain.Journal
 import ru.workout.journal.domain.Workout
 import ru.workout.journal.domain.plusDays
@@ -55,29 +61,32 @@ fun ScheduleScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { JournalTitle("Расписание") }
+        item { JournalTitle("Твои тренировки") }
+        item { WeekSummary(week.flatMap { it.second }) }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { showPicker = true },
-                        modifier = Modifier.weight(1f).semantics { onClick(label = "Выбрать дату", action = null) },
-                        contentPadding = PaddingValues(end = 4.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(monthLabel(selectedDate), style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+            JournalTile {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { showPicker = true },
+                            modifier = Modifier.weight(1f).semantics { onClick(label = "Выбрать дату", action = null) },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(monthLabel(selectedDate), style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        IconButton(onClick = { onDate(selectedDate.plusDays(-7)) }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущая неделя")
+                        }
+                        IconButton(onClick = { onDate(selectedDate.plusDays(7)) }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующая неделя")
                         }
                     }
-                    IconButton(onClick = { onDate(selectedDate.plusDays(-7)) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущая неделя")
-                    }
-                    IconButton(onClick = { onDate(selectedDate.plusDays(7)) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующая неделя")
-                    }
+                    WeekStrip(week, selectedDate, today, onDate)
                 }
-                WeekStrip(week, selectedDate, today, onDate)
             }
         }
         item {
@@ -94,7 +103,7 @@ fun ScheduleScreen(
                 if (selectedDate == today) {
                     Text("Сегодня", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 } else {
-                    TextButton(onClick = { onDate(today) }) { Text("Сегодня") }
+                    TextButton(onClick = { onDate(today) }) { Text("К сегодняшнему дню") }
                 }
             }
         }
@@ -102,8 +111,8 @@ fun ScheduleScreen(
             item {
                 JournalEmptyState(
                     Icons.Default.CalendarMonth,
-                    "Пока без тренировок",
-                    "Составь план на этот день. К нему можно будет добавить результат после тренировки.",
+                    "Этот день свободен",
+                    "Добавь тренировку. Для начала хватит одного упражнения.",
                 ) { AddWorkoutButton(onCreate, primary = true) }
             }
         } else {
@@ -116,6 +125,51 @@ fun ScheduleScreen(
         JournalDatePicker("Дата тренировки", selectedDate, "Выбрать", onDismiss = { showPicker = false }) {
             onDate(it)
             showPicker = false
+        }
+    }
+}
+
+@Composable
+private fun WeekSummary(workouts: List<Workout>) {
+    val colors = MaterialTheme.colorScheme
+    val total = workouts.size
+    val finished = workouts.count { it.completed }
+    val hasRecordedSets = workouts.any { workout ->
+        workout.exercises.any { exercise -> exercise.sets.any { it.actual != null } }
+    }
+    val message = when {
+        total == 0 -> "Выбери удобный день для первой тренировки."
+        finished == total -> "Все тренировки недели завершены. Так держать!"
+        finished > 0 || hasRecordedSets -> "Хороший старт. Продолжай в своём темпе."
+        else -> "Когда будет удобно, начни с одного подхода."
+    }
+
+    JournalTile(color = colors.primaryContainer) {
+        Row(
+            Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Тренировки недели", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                if (total > 0) Text("Завершено $finished из $total", style = MaterialTheme.typography.labelLarge)
+                Text(message, style = MaterialTheme.typography.bodyMedium)
+            }
+            Box(Modifier.size(68.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { if (total == 0) 0f else finished.toFloat() / total },
+                    modifier = Modifier.fillMaxSize(),
+                    color = colors.primary,
+                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.15f),
+                    strokeWidth = 6.dp,
+                    strokeCap = StrokeCap.Round,
+                )
+                Icon(
+                    if (total > 0 && finished == total) Icons.Default.Check else Icons.Default.FitnessCenter,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
         }
     }
 }
@@ -144,7 +198,7 @@ private fun WeekStrip(
             horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
             week.forEachIndexed { index, (date, workouts) ->
-                DayCell(date, shortWeekdays[index], date == selectedDate, date == today, workouts.isNotEmpty(),
+                DayCell(date, shortWeekdays[index], date == selectedDate, date == today, workouts,
                     Modifier.width(dayWidth), onClick = { onDate(date) })
             }
         }
@@ -157,20 +211,25 @@ private fun DayCell(
     weekday: String,
     selected: Boolean,
     isToday: Boolean,
-    hasWorkout: Boolean,
+    workouts: List<Workout>,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val label = "${dayLabel(date)}, ${dateLabel(date)}"
-    val state = listOfNotNull("Сегодня".takeIf { isToday }, "Есть тренировка".takeIf { hasWorkout }).joinToString(", ")
+    val dayStatus = when {
+        workouts.isEmpty() -> null
+        workouts.all { it.completed } -> "Все тренировки завершены"
+        else -> "Есть тренировки по плану"
+    }
+    val state = listOfNotNull("Сегодня".takeIf { isToday }, dayStatus).joinToString(", ")
 
     Surface(
         modifier,
         shape = shape,
-        color = if (selected) colors.primary else colors.surface,
-        contentColor = if (selected) colors.onPrimary else colors.onSurface,
+        color = if (selected) colors.primaryContainer else colors.surface,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
         border = if (isToday && !selected) BorderStroke(1.dp, colors.outlineVariant) else null,
     ) {
         Column(
@@ -187,10 +246,15 @@ private fun DayCell(
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             Text(weekday, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelSmall,
-                color = if (selected) colors.onPrimary else colors.onSurfaceVariant)
+                color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
             Text(date.dayOfMonth.toString(), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
-            val dot = if (!hasWorkout) androidx.compose.ui.graphics.Color.Transparent else if (selected) colors.onPrimary else colors.primary
-            Box(Modifier.size(4.dp).background(dot, CircleShape))
+            Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+                if (workouts.isNotEmpty()) {
+                    val accent = if (selected) colors.onPrimaryContainer else colors.primary
+                    if (workouts.all { it.completed }) Icon(Icons.Default.Check, null, Modifier.fillMaxSize(), tint = accent)
+                    else Box(Modifier.size(5.dp).background(accent, CircleShape))
+                }
+            }
         }
     }
 }
@@ -210,26 +274,44 @@ private fun WorkoutCard(workout: Workout, onOpen: () -> Unit) {
         else -> "Начать тренировку"
     }
 
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+    val colors = MaterialTheme.colorScheme
+    JournalTile {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(workout.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (done == 0) status else "$status · $done из $total подх.",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (workout.seriesId != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Repeat, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(weeklyLabel(workout.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (workout.completed) colors.tertiaryContainer else colors.secondaryContainer,
+                ) {
+                    Icon(
+                        if (workout.completed) Icons.Default.Check else Icons.Default.FitnessCenter,
+                        null,
+                        Modifier.padding(10.dp).size(20.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(workout.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(status, style = MaterialTheme.typography.labelLarge, color = colors.primary)
                 }
             }
+            if (done > 0) {
+                Text("Подходы с результатом · $done из $total", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            if (workout.seriesId != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Repeat, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                    Text(weeklyLabel(workout.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+            HorizontalDivider()
             workout.exercises.take(3).forEachIndexed { index, exercise ->
                 if (index > 0) HorizontalDivider()
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(exercise.name, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val icon = when (exercise.kind) {
+                        ExerciseKind.STRENGTH -> Icons.Default.FitnessCenter
+                        ExerciseKind.TIMED -> Icons.Default.Timer
+                        ExerciseKind.CARDIO -> Icons.Default.DirectionsRun
+                    }
+                    Icon(icon, null, Modifier.size(20.dp), tint = colors.tertiary)
                     val first = exercise.sets.firstOrNull()?.planned
                     val summary = when {
                         first == null -> "Без подходов"
@@ -238,14 +320,17 @@ private fun WorkoutCard(workout: Workout, onOpen: () -> Unit) {
                             "${exercise.sets.size} подх. · ${measurementLabel(exercise.kind, first)}"
                         else -> "${exercise.sets.size} подх. · разные значения в плане"
                     }
-                    Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(exercise.name, style = MaterialTheme.typography.titleMedium)
+                        Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                 }
             }
             if (workout.exercises.size > 3) {
                 Text("Другие упражнения · ${workout.exercises.size - 3}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(action) }
+            FilledTonalButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(action) }
         }
     }
 }

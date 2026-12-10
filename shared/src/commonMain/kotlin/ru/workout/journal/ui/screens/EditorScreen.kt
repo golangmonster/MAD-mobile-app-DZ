@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.workout.journal.domain.*
 import ru.workout.journal.ui.components.JournalFooter
+import ru.workout.journal.ui.components.JournalTile
 import ru.workout.journal.ui.components.JournalTitle
 import ru.workout.journal.ui.components.dateLabel
 import ru.workout.journal.ui.components.inputNumber
@@ -175,6 +176,8 @@ fun EditorScreen(
                     "План изменится с выбранной даты. Прошлые тренировки и уже введённые результаты сохранятся.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            } else if (initial.title.isEmpty() && drafts.isEmpty()) {
+                Text("Начни с одного упражнения. План можно дополнить позже.", style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedTextField(
                 value = title,
@@ -186,7 +189,7 @@ fun EditorScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
             if (initial.seriesId == null) {
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                JournalTile(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 60.dp)
                             .toggleable(value = weekly, enabled = !busy, role = Role.Switch, onValueChange = { weekly = it })
@@ -195,8 +198,8 @@ fun EditorScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Повторять план", style = MaterialTheme.typography.titleMedium)
-                            Text(weeklyLabel(initial.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Повторять тренировку", style = MaterialTheme.typography.titleMedium)
+                            Text(weeklyLabel(initial.date), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = weekly, onCheckedChange = null, enabled = !busy)
                     }
@@ -211,7 +214,7 @@ fun EditorScreen(
                             focusExerciseId = null
                         }
                     }
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    JournalTile {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Упражнение ${exerciseIndex + 1}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -243,14 +246,20 @@ fun EditorScreen(
                                 }
                             }
                             if (exercise.hasActual) Text(
-                                "Есть результаты: тип и выполненные подходы защищены от удаления.",
+                                "Чтобы поменять тип упражнения, сначала удали все его результаты. Чтобы удалить подход, удали его результат.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             exercise.sets.forEachIndexed { setIndex, set ->
                                 key(set.entry.id) {
-                                    Text("Подход ${setIndex + 1}", style = MaterialTheme.typography.labelLarge)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Подход ${setIndex + 1}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                                        IconButton(
+                                            onClick = { updateExercise(exerciseIndex) { it.copy(sets = it.sets.filterIndexed { i, _ -> i != setIndex }) } },
+                                            enabled = !busy && set.entry.actual == null && exercise.sets.size > 1,
+                                        ) { Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить подход ${setIndex + 1}") }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         fun changeSet(change: (PlannedSetDraft) -> PlannedSetDraft) {
                                             updateExercise(exerciseIndex) { old ->
                                                 old.copy(sets = old.sets.mapIndexed { i, item -> if (i == setIndex) change(item) else item })
@@ -259,18 +268,18 @@ fun EditorScreen(
                                         when (exercise.kind) {
                                             ExerciseKind.STRENGTH -> {
                                                 PlanNumberField(set.weight, { value -> changeSet { it.copy(weight = value) } }, "Вес, кг", !busy, Modifier.weight(1f))
-                                                PlanNumberField(set.reps, { value -> changeSet { it.copy(reps = value) } }, "Повт.", !busy, Modifier.weight(1f), integer = true)
+                                                PlanNumberField(set.reps, { value -> changeSet { it.copy(reps = value) } }, "Повторения", !busy, Modifier.weight(1f), integer = true)
                                             }
-                                            ExerciseKind.TIMED -> PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Секунды", !busy, Modifier.weight(1f), integer = true)
+                                            ExerciseKind.TIMED -> PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Время, сек", !busy, Modifier.weight(1f), integer = true)
                                             ExerciseKind.CARDIO -> {
-                                                PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Минуты", !busy, Modifier.weight(1f))
-                                                PlanNumberField(set.distance, { value -> changeSet { it.copy(distance = value) } }, "Км (необяз.)", !busy, Modifier.weight(1f))
+                                                PlanNumberField(set.duration, { value -> changeSet { it.copy(duration = value) } }, "Время, мин", !busy, Modifier.weight(1f))
+                                                PlanNumberField(
+                                                    set.distance, { value -> changeSet { it.copy(distance = value) } },
+                                                    "Дистанция, км", !busy, Modifier.weight(1f),
+                                                    supportingText = { Text("Необязательно") },
+                                                )
                                             }
                                         }
-                                        IconButton(
-                                            onClick = { updateExercise(exerciseIndex) { it.copy(sets = it.sets.filterIndexed { i, _ -> i != setIndex }) } },
-                                            enabled = !busy && set.entry.actual == null && exercise.sets.size > 1,
-                                        ) { Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить подход ${setIndex + 1}") }
                                     }
                                 }
                             }
@@ -342,8 +351,9 @@ private fun PlanNumberField(
     enabled: Boolean,
     modifier: Modifier,
     integer: Boolean = false,
+    supportingText: (@Composable () -> Unit)? = null,
 ) = OutlinedTextField(
     value = value, onValueChange = onChange, modifier = modifier,
-    label = { Text(label) }, singleLine = true, enabled = enabled,
+    label = { Text(label) }, supportingText = supportingText, singleLine = true, enabled = enabled,
     keyboardOptions = KeyboardOptions(keyboardType = if (integer) KeyboardType.Number else KeyboardType.Decimal, imeAction = ImeAction.Next),
 )

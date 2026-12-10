@@ -16,14 +16,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.LocalDate
 import ru.workout.journal.domain.*
 import ru.workout.journal.ui.components.*
 
 private const val ChartPointCount = 5
+private const val ActivityWeekCount = 4
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
+fun ProgressScreen(journal: Journal, today: LocalDate, onSchedule: (() -> Unit)? = null) {
     val keys = remember(journal) { journal.exerciseKeys() }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedKind by rememberSaveable { mutableStateOf<String?>(null) }
@@ -36,43 +38,51 @@ fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
     val points = remember(journal, selected, metric) {
         if (selected == null || metric == null) emptyList() else statistics(journal, selected, metric)
     }
+    val activity = remember(journal, today) { journal.weeklyActivity(today) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { JournalTitle("Прогресс") }
+        item { JournalTitle("Твой прогресс") }
+        if (activity.any { it.value > 0 }) {
+            item { ActivityCard(activity) }
+        }
         if (selected == null || metric == null) {
             item {
                 JournalEmptyState(
                     Icons.AutoMirrored.Filled.ShowChart,
                     "Здесь появится твой прогресс",
-                    "Сохрани хотя бы один подход и заверши тренировку, чтобы увидеть первый результат.",
+                    "Запиши первый подход и заверши тренировку. Здесь появится история твоих результатов.",
                 ) {
                     if (onSchedule != null) {
                         Button(onClick = onSchedule, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text("К расписанию")
+                            Text("Открыть расписание")
                         }
                     }
                 }
             }
         } else {
             item {
+                Text("Результаты упражнений", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            }
+            item {
                 Surface(
                     onClick = { showPicker = true },
                     modifier = Modifier.fillMaxWidth().semantics { onClick(label = "Выбрать упражнение", action = null) },
                     shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Выбрать упражнение", style = MaterialTheme.typography.labelMedium)
                             Text(selected.name, style = MaterialTheme.typography.titleMedium)
-                            Text(selected.kind.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(selected.kind.label, style = MaterialTheme.typography.bodySmall)
                         }
                         Icon(Icons.Default.ExpandMore, contentDescription = null)
                     }
@@ -85,7 +95,7 @@ fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
                             FilterChip(
                                 selected = available == metric,
                                 onClick = { metricName = available.name; focusedDate = null },
-                                label = { Text(if (available == Metric.WEIGHT) "Вес" else available.label) },
+                                label = { Text(available.label) },
                             )
                         }
                     }
@@ -106,16 +116,16 @@ fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
                 val visiblePoints = points.takeLast(ChartPointCount)
                 val point = visiblePoints.firstOrNull { it.date.toString() == focusedDate } ?: visiblePoints.last()
                 item {
-                    Surface(
-                        Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
+                    JournalTile {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(metric.title(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${number(point.value)} ${metric.unit}", style = MaterialTheme.typography.headlineLarge)
                             Text(dateLabel(point.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            ProgressChart(visiblePoints, metric.unit, point.date) { focusedDate = it.toString() }
+                            ProgressChart(
+                                visiblePoints,
+                                point.date,
+                                pointLabel = { "${dateLabel(it.date)}, ${number(it.value)} ${metric.unit}" },
+                            ) { focusedDate = it.toString() }
                             if (points.size > ChartPointCount) {
                                 Text("Последние $ChartPointCount дат", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -123,9 +133,11 @@ fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
                         }
                     }
                 }
-                if (metric == Metric.PACE) {
+                if (metric == Metric.PACE || metric == Metric.VOLUME) {
                     item {
-                        Text("Темп учитывает только подходы с дистанцией.", style = MaterialTheme.typography.bodySmall,
+                        val detail = if (metric == Metric.PACE) "Темп учитывает только подходы с дистанцией."
+                        else "Чтобы посчитать объём, умножаем вес на повторения и складываем все подходы."
+                        Text(detail, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -133,16 +145,16 @@ fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
                     Text("История упражнения", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 items(points.asReversed(), key = { it.date.toString() }) { result ->
-                    Column {
+                    JournalTile {
                         Row(
-                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp),
+                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(dateLabel(result.date), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             Text("${number(result.value)} ${metric.unit}", style = MaterialTheme.typography.labelLarge)
                         }
-                        HorizontalDivider()
                     }
                 }
             }
@@ -155,6 +167,46 @@ fun ProgressScreen(journal: Journal, onSchedule: (() -> Unit)? = null) {
             selectedKind = it.kind.name
             focusedDate = null
             showPicker = false
+        }
+    }
+}
+
+private fun Journal.weeklyActivity(today: LocalDate): List<ProgressPoint> {
+    val currentWeek = today.plusDays(-today.dayOfWeek.ordinal)
+    val firstWeek = currentWeek.plusDays(-7 * (ActivityWeekCount - 1))
+    val counts = workouts.asSequence()
+        .filter { it.completed && it.date in firstWeek..today }
+        .groupingBy { it.date.plusDays(-it.date.dayOfWeek.ordinal) }
+        .eachCount()
+    return List(ActivityWeekCount) { index ->
+        val week = firstWeek.plusDays(index * 7)
+        ProgressPoint(week, (counts[week] ?: 0).toDouble())
+    }
+}
+
+@Composable
+private fun ActivityCard(weeks: List<ProgressPoint>) {
+    var selectedWeek by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = weeks.firstOrNull { it.date.toString() == selectedWeek } ?: weeks.last()
+    val colors = MaterialTheme.colorScheme
+    JournalTile(color = colors.tertiaryContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Ритм тренировок", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text("Завершённые тренировки за $ActivityWeekCount недели", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+            ) {
+                Text(number(selected.value), style = MaterialTheme.typography.headlineMedium)
+                Text("за неделю с ${dayMonthLabel(selected.date)}", style = MaterialTheme.typography.labelLarge)
+            }
+            ProgressChart(
+                weeks,
+                selected.date,
+                pointLabel = { "Неделя с ${dateLabel(it.date)}, завершено тренировок ${number(it.value)}" },
+                trackHeight = 54.dp,
+            ) { selectedWeek = it.toString() }
         }
     }
 }

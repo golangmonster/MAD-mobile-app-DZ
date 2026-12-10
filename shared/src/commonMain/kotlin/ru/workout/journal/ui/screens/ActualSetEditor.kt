@@ -86,14 +86,14 @@ internal fun ActualSetEditor(
         title = {
             Text(when (decision) {
                 SetDecision.DISCARD -> "Закрыть без сохранения?"
-                SetDecision.CLEAR -> "Очистить результат?"
+                SetDecision.CLEAR -> "Удалить результат?"
                 null -> "Подход $index"
             })
         },
         text = {
             when (decision) {
                 SetDecision.DISCARD -> Text("Введённые значения будут потеряны.")
-                SetDecision.CLEAR -> Text("Подход вернётся в список невыполненных.")
+                SetDecision.CLEAR -> Text("После удаления ты сможешь записать результат этого подхода заново.")
                 null -> Column(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -145,11 +145,11 @@ internal fun ActualSetEditor(
                                 second = set.planned.secondField(kind)
                                 error = null
                             },
-                        ) { Text("Заполнить из плана") }
+                        ) { Text("Подставить значения из плана") }
                     }
                     if (saved != null) {
                         TextButton(onClick = { decision = SetDecision.CLEAR }, enabled = !busy) {
-                            Text("Очистить результат", color = MaterialTheme.colorScheme.error)
+                            Text("Удалить результат", color = MaterialTheme.colorScheme.error)
                         }
                     }
                     error?.let {
@@ -165,14 +165,14 @@ internal fun ActualSetEditor(
         },
         confirmButton = {
             when (decision) {
-                SetDecision.DISCARD -> TextButton(onClick = onClose) { Text("Закрыть") }
-                SetDecision.CLEAR -> Button(onClick = { persist(null) }, enabled = !busy) { Text("Очистить") }
-                null -> Button(onClick = ::save, enabled = !busy && dirty) { Text("Сохранить") }
+                SetDecision.DISCARD -> TextButton(onClick = onClose) { Text("Закрыть без сохранения") }
+                SetDecision.CLEAR -> Button(onClick = { persist(null) }, enabled = !busy) { Text("Удалить результат") }
+                null -> Button(onClick = ::save, enabled = !busy && dirty) { Text("Сохранить результат") }
             }
         },
         dismissButton = {
             TextButton(onClick = ::requestClose, enabled = !busy) {
-                Text(if (decision == null) "Отмена" else "Продолжить ввод")
+                Text(if (decision == SetDecision.DISCARD) "Продолжить ввод" else "Отмена")
             }
         },
     )

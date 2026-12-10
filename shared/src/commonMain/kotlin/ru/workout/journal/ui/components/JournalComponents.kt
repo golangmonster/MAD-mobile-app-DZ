@@ -1,9 +1,11 @@
 package ru.workout.journal.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -16,17 +18,37 @@ internal fun JournalTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun JournalTile(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = contentColorFor(color),
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = color,
+        contentColor = contentColor,
+        border = if (color == colors.surface) BorderStroke(1.dp, colors.outlineVariant) else null,
+        content = content,
+    )
+}
+
+@Composable
 internal fun JournalEmptyState(
     icon: ImageVector,
     title: String,
     detail: String,
     action: @Composable (ColumnScope.() -> Unit)? = null,
 ) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    JournalTile {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Icon(icon, contentDescription = null, modifier = Modifier.padding(9.dp).size(20.dp))
+            }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             action?.invoke(this)
         }
     }
